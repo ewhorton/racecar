@@ -86,12 +86,8 @@ module Racecar
       end
     end
 
-    def each_subscribed
-      if block_given?
-        @consumers.each { |c| yield c }
-      else
-        @consumers.each
-      end
+    def each_subscribed(&block)
+      @consumers.compact.each(&block)
     end
 
     def pause(topic, partition, offset)

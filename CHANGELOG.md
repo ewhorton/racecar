@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* Fix `ConsumerSet#commit`, `#close`, `#pause` and `#resume` raising
+  `NoMethodError` on `nil` after a poll error reset a consumer, so that a
+  graceful shutdown no longer fails with `undefined method 'close' for nil`.
+
 ## 2.13.0
 
 * Fix `ConsumerSet#pause` raising `NameError` when `OpenStruct` is not loaded by

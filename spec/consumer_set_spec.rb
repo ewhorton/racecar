@@ -335,6 +335,25 @@ RSpec.describe Racecar::ConsumerSet do
         end
       end
     end
+
+    context "when a poll error reset the consumer and its retry was left for the next call" do
+      before do
+        Timecop.freeze
+        allow(rdconsumer).to receive(:poll) do
+          Timecop.freeze(Time.now + 0.15)
+          raise max_poll_exceeded_error
+        end
+        allow(rdconsumer).to receive(:close)
+
+        consumer_set.current
+        expect(consumer_set.poll(200)).to be_nil
+      end
+      after { Timecop.return }
+
+      it "#commit has nothing to commit" do
+        expect { consumer_set.commit }.not_to raise_error
+      end
+    end
   end
 
   context "A consumer with multiple subscriptions" do
@@ -406,6 +425,52 @@ RSpec.describe Racecar::ConsumerSet do
 
     it "#current returns current rdkafka client" do
       expect(consumer_set.current).to be rdconsumer1
+    end
+
+    context "when a poll error reset a consumer and its retry was left for the next call" do
+      before do
+        Timecop.freeze
+        allow(rdconsumer1).to receive(:poll) do
+          Timecop.freeze(Time.now + 0.15)
+          raise max_poll_exceeded_error
+        end
+        allow(rdconsumer1).to receive(:close)
+
+        consumer_set.subscribe_all
+        expect(consumer_set.poll(200)).to be_nil
+      end
+      after { Timecop.return }
+
+      it "#commit commits the remaining consumers" do
+        expect(rdconsumer2).to receive(:commit).once
+        expect(rdconsumer3).to receive(:commit).once
+
+        consumer_set.commit
+      end
+
+      it "#close closes the remaining consumers" do
+        expect(rdconsumer2).to receive(:close).once
+        expect(rdconsumer3).to receive(:close).once
+
+        consumer_set.close
+      end
+
+      it "#pause finds a remaining consumer's partition" do
+        allow(rdconsumer2).to receive(:pause)
+        allow(rdconsumer2).to receive(:seek)
+
+        consumer_set.pause("profile", 0, 10)
+
+        expect(rdconsumer2).to have_received(:pause)
+      end
+
+      it "#resume finds a remaining consumer's partition" do
+        allow(rdconsumer2).to receive(:resume)
+
+        consumer_set.resume("profile", 0)
+
+        expect(rdconsumer2).to have_received(:resume)
+      end
     end
 
     describe "pause and resume" do
